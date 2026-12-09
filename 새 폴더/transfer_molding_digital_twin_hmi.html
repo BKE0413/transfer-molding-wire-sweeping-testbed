@@ -1,0 +1,1364 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Transfer Molding Digital Twin HMI | Wire Sweeping & Mold Parallelism Control</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #0f172a;
+      color: #f8fafc;
+    }
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    /* Custom range slider styling for industrial HMI */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: #334155;
+      height: 6px;
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #0f172a;
+      cursor: pointer;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.6);
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #0f172a;
+      cursor: pointer;
+    }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 3px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-[#0f172a] text-slate-100 selection:bg-sky-500 selection:text-white">
+
+  <!-- ==================== 1. HEADER BAR ==================== -->
+  <header class="bg-[#1e293b] border-b border-slate-700/80 px-4 py-3 shadow-lg">
+    <div class="max-w-[1920px] mx-auto flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
+      <!-- Title & Team Info -->
+      <div class="flex items-start sm:items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-sky-500/15 border border-sky-400/40 flex items-center justify-center shrink-0">
+            <svg class="w-6 h-6 text-sky-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z" />
+            </svg>
+          </div>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">
+                Transfer Molding Digital Twin HMI <span class="text-sky-400 font-semibold">| Wire Sweeping &amp; Mold Parallelism Control</span>
+              </h1>
+              <span id="statusBadge" class="px-2.5 py-0.5 rounded-full text-xs font-mono-tech font-bold tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                READY
+              </span>
+            </div>
+            <p class="text-xs text-slate-400 mt-0.5">
+              UNIST 첨단반도체패키징 실무 프로젝트 (20231157 백기은) &nbsp;|&nbsp; Cavity 120×80 mm · 3-Point Load/Gap Sync DAQ
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Preset DOE Experiment Buttons -->
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mr-1">DOE Presets:</span>
+        <button onclick="applyPreset('base')" id="preset-base" class="preset-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-sky-500/20 text-sky-300 border border-sky-400/50 hover:bg-sky-500/30 transition">
+          기준 조건 (θ=0.00°)
+        </button>
+        <button onclick="applyPreset('expA')" id="preset-expA" class="preset-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700 hover:border-sky-400/50 hover:text-white transition">
+          실험 A: 고속 주입 (8.5 mm/s)
+        </button>
+        <button onclick="applyPreset('expB')" id="preset-expB" class="preset-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700 hover:border-amber-400/50 hover:text-white transition">
+          실험 B: 금형 기울기 (+0.35° Flash)
+        </button>
+        <button onclick="applyPreset('expC')" id="preset-expC" class="preset-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700 hover:border-rose-400/50 hover:text-white transition">
+          실험 C: 저하중 클램프 (6 kN)
+        </button>
+        <button onclick="applyPreset('expD')" id="preset-expD" class="preset-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700 hover:border-purple-400/50 hover:text-white transition">
+          실험 D: 고점도 유체 (4.5 Pa·s)
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast Notification Banner (No alert() used) -->
+  <div id="toastBanner" class="hidden fixed bottom-4 right-4 z-50 px-4 py-2.5 rounded-xl bg-slate-800 border border-sky-400/60 text-xs font-medium text-sky-200 shadow-2xl"></div>
+
+  <!-- ==================== MAIN WORKSPACE GRID ==================== -->
+  <main class="flex-1 max-w-[1920px] w-full mx-auto p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
+
+    <!-- ==================== 2. LEFT PANEL: CONTROLS & 3-POINT MODULE ==================== -->
+    <section class="lg:col-span-3 flex flex-col gap-3.5">
+
+      <!-- Playback & Export Controls Card -->
+      <div class="bg-[#1e293b] border border-slate-700/80 rounded-xl p-3.5 shadow-md">
+        <div class="flex items-center justify-between mb-2.5">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300">시퀀스 제어 및 데이터 저장</h2>
+          <span id="cycleProgressBadge" class="text-[11px] font-mono-tech text-sky-400">0.0% Filled</span>
+        </div>
+        <div class="grid grid-cols-3 gap-2 mb-2.5">
+          <button id="btnStart" onclick="startSimulation()" class="py-2 px-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs shadow transition flex items-center justify-center gap-1">
+            <span>▶</span> 주입 시작
+          </button>
+          <button id="btnPause" onclick="pauseSimulation()" class="py-2 px-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-100 font-semibold text-xs transition flex items-center justify-center gap-1">
+            <span>⏸</span> 일시정지
+          </button>
+          <button id="btnReset" onclick="resetSimulation()" class="py-2 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-semibold text-xs transition flex items-center justify-center gap-1">
+            <span>↺</span> 초기화
+          </button>
+        </div>
+        <button onclick="exportCSV()" class="w-full py-2 px-3 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 font-semibold text-xs transition flex items-center justify-center gap-1.5">
+          <span>📥</span> CSV 데이터 내보내기 (Export CSV)
+        </button>
+      </div>
+
+      <!-- 3-Point Parallelism & Clamp Module -->
+      <div class="bg-[#1e293b] border border-slate-700/80 rounded-xl p-3.5 shadow-md">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-sky-400 flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+            3점 평행도 및 클램프 제어
+          </h2>
+          <span class="text-[11px] font-mono-tech text-slate-400">Res: 0.01°</span>
+        </div>
+
+        <!-- Mold Tilt Angle Slider -->
+        <div class="mb-3">
+          <div class="flex justify-between items-center text-xs mb-1">
+            <label for="tiltSlider" class="text-slate-300 font-medium">금형 기울기 (Mold Tilt θ)</label>
+            <span id="tiltVal" class="font-mono-tech font-bold text-sky-300">+0.00°</span>
+          </div>
+          <input id="tiltSlider" type="range" min="-0.50" max="0.50" step="0.01" value="0.00" class="w-full" oninput="onTiltChange(this.value)" />
+          <div class="flex justify-between text-[10px] font-mono-tech text-slate-500 mt-0.5">
+            <span>-0.50°</span>
+            <span>0.00°</span>
+            <span>+0.50°</span>
+          </div>
+        </div>
+
+        <!-- Clamp Load Slider -->
+        <div class="mb-3">
+          <div class="flex justify-between items-center text-xs mb-1">
+            <label for="clampSlider" class="text-slate-300 font-medium">클램프 총 하중 (Clamp Load)</label>
+            <span id="clampVal" class="font-mono-tech font-bold text-sky-300">18.0 kN</span>
+          </div>
+          <input id="clampSlider" type="range" min="0.0" max="30.0" step="0.5" value="18.0" class="w-full" oninput="onClampChange(this.value)" />
+          <div class="flex justify-between text-[10px] font-mono-tech text-slate-500 mt-0.5">
+            <span>0.0 kN</span>
+            <span>15.0 kN</span>
+            <span>30.0 kN</span>
+          </div>
+        </div>
+
+        <!-- Auto Parallelism Calibration Button -->
+        <button onclick="calibrateParallelism()" class="w-full py-2 px-3 mb-3 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 text-sky-300 font-semibold text-xs transition flex items-center justify-center gap-1.5">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          평행도 자동 보정 (θ → 0.00°)
+        </button>
+
+        <!-- Live 3-Point Load Cell & 3-Point Gap Sensor Readout -->
+        <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-700/70">
+          <!-- Red: Load Cells -->
+          <div class="bg-[#0f172a] rounded-lg p-2 border border-rose-500/30">
+            <div class="text-[10px] font-bold text-rose-400 uppercase mb-1 flex items-center gap-1">
+              <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span> Load Cell (×3)
+            </div>
+            <div class="space-y-0.5 text-[11px] font-mono-tech">
+              <div class="flex justify-between"><span class="text-slate-400">LC1(상):</span><span id="lc1Val" class="text-slate-100">6.00 kN</span></div>
+              <div class="flex justify-between"><span class="text-slate-400">LC2(좌):</span><span id="lc2Val" class="text-slate-100">6.00 kN</span></div>
+              <div class="flex justify-between"><span class="text-slate-400">LC3(우):</span><span id="lc3Val" class="text-slate-100">6.00 kN</span></div>
+            </div>
+          </div>
+          <!-- Green: Gap Sensors -->
+          <div class="bg-[#0f172a] rounded-lg p-2 border border-emerald-500/30">
+            <div class="text-[10px] font-bold text-emerald-400 uppercase mb-1 flex items-center gap-1">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Gap Sensor (×3)
+            </div>
+            <div class="space-y-0.5 text-[11px] font-mono-tech">
+              <div class="flex justify-between"><span class="text-slate-400">g1(좌상):</span><span id="g1Val" class="text-slate-100">2.000 mm</span></div>
+              <div class="flex justify-between"><span class="text-slate-400">g2(우상):</span><span id="g2Val" class="text-slate-100">2.000 mm</span></div>
+              <div class="flex justify-between"><span class="text-slate-400">g3(하단):</span><span id="g3Val" class="text-slate-100">2.000 mm</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Injection & Mold Parameters Module -->
+      <div class="bg-[#1e293b] border border-slate-700/80 rounded-xl p-3.5 shadow-md flex-1">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-amber-400 mb-3 flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+          주입 및 금형 공정 변수
+        </h2>
+
+        <!-- Plunger Injection Speed -->
+        <div class="mb-3">
+          <div class="flex justify-between items-center text-xs mb-1">
+            <label for="speedSlider" class="text-slate-300 font-medium">플런저 주입 속도 (Speed)</label>
+            <span id="speedVal" class="font-mono-tech font-bold text-amber-300">4.0 mm/s</span>
+          </div>
+          <input id="speedSlider" type="range" min="0.1" max="10.0" step="0.1" value="4.0" class="w-full" oninput="onSpeedChange(this.value)" />
+          <div class="flex justify-between text-[10px] font-mono-tech text-slate-500 mt-0.5">
+            <span>0.1 mm/s</span>
+            <span>5.0 mm/s</span>
+            <span>10.0 mm/s</span>
+          </div>
+        </div>
+
+        <!-- Interchangeable Spacer Gap Selector -->
+        <div class="mb-3">
+          <label class="block text-xs text-slate-300 font-medium mb-1.5">교체형 스페이서 간극 (Spacer Gap)</label>
+          <div class="grid grid-cols-3 gap-1.5">
+            <button onclick="setSpacerGap(1.0)" id="gap-btn-1" class="gap-btn py-1.5 rounded-lg text-xs font-mono-tech font-semibold bg-slate-800 border border-slate-700 text-slate-300 hover:border-sky-400/50 transition">
+              1.0 mm
+            </button>
+            <button onclick="setSpacerGap(2.0)" id="gap-btn-2" class="gap-btn py-1.5 rounded-lg text-xs font-mono-tech font-semibold bg-sky-500/20 border border-sky-400/60 text-sky-300 transition">
+              2.0 mm
+            </button>
+            <button onclick="setSpacerGap(3.0)" id="gap-btn-3" class="gap-btn py-1.5 rounded-lg text-xs font-mono-tech font-semibold bg-slate-800 border border-slate-700 text-slate-300 hover:border-sky-400/50 transition">
+              3.0 mm
+            </button>
+          </div>
+        </div>
+
+        <!-- Simulant Fluid Viscosity Selector -->
+        <div class="mb-3">
+          <label for="viscositySelect" class="block text-xs text-slate-300 font-medium mb-1">모사 유체 점도 (Simulant Fluid)</label>
+          <select id="viscositySelect" onchange="onViscosityChange(this.value)" class="w-full bg-[#0f172a] border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-slate-100 focus:outline-none focus:border-sky-400">
+            <option value="1.0">Silicone Oil (1.0 Pa·s) - 저점도</option>
+            <option value="2.5" selected>Glycerin Mix (2.5 Pa·s) - 표준 점도</option>
+            <option value="4.5">High-Visc EMC Simulant (4.5 Pa·s) - 고점도</option>
+          </select>
+        </div>
+
+        <!-- Safety Interlock Pressure Limit -->
+        <div class="pt-2.5 border-t border-slate-700/70">
+          <div class="flex justify-between items-center text-xs mb-1">
+            <label for="interlockSlider" class="text-slate-300 font-medium">안전 인터락 한계 압력</label>
+            <span id="interlockVal" class="font-mono-tech font-bold text-rose-400">3.50 MPa</span>
+          </div>
+          <input id="interlockSlider" type="range" min="1.5" max="5.0" step="0.1" value="3.5" class="w-full" oninput="onInterlockLimitChange(this.value)" />
+          <label class="flex items-center gap-2 mt-2 text-xs text-slate-300 cursor-pointer select-none">
+            <input id="autoStopCheck" type="checkbox" checked class="w-3.5 h-3.5 rounded accent-rose-500 bg-slate-900 border-slate-600" />
+            <span>과압 도달 시 액추에이터 자동 정지 (Auto-Stop)</span>
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. CENTER PANEL: DUAL INTERACTIVE CAD / DIGITAL TWIN VIEWS ==================== -->
+    <section class="lg:col-span-5 flex flex-col gap-3.5">
+
+      <!-- Top Canvas: Upper Transparent Mold Camera View -->
+      <div class="bg-[#1e293b] border border-slate-700/80 rounded-xl p-3 shadow-md flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <div>
+            <h2 class="text-xs font-bold text-white">
+              상부 투명 금형 카메라 뷰 <span class="text-sky-400 font-mono-tech font-normal">(Top View | Platen 250×210, Cavity 120×80 mm)</span>
+            </h2>
+          </div>
+          <div class="flex items-center gap-3 text-[10px] font-mono-tech">
+            <span class="flex items-center gap-1 text-rose-300"><span class="w-2 h-2 rounded-full bg-rose-500"></span>LC ×3</span>
+            <span class="flex items-center gap-1 text-emerald-300"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>Gap ×3</span>
+            <span class="flex items-center gap-1 text-amber-300"><span class="w-2.5 h-0.5 bg-amber-400"></span>Wire ×5 (Ø0.1)</span>
+          </div>
+        </div>
+        <div id="topCanvasWrap" class="relative w-full h-[270px] sm:h-[295px] bg-[#0b1120] rounded-lg border border-slate-700/90 overflow-hidden">
+          <canvas id="topViewCanvas" class="block w-full h-full"></canvas>
+        </div>
+      </div>
+
+      <!-- Bottom Canvas: Front Cross-Section Mechanical View -->
+      <div class="bg-[#1e293b] border border-slate-700/80 rounded-xl p-3 shadow-md flex flex-col flex-1">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <div>
+            <h2 class="text-xs font-bold text-white">
+              정면 단면 기구 구동도 <span class="text-sky-400 font-mono-tech font-normal">(Front Cross-Section | Drawing 2/4, Base 500 mm, Post H=340 mm)</span>
+            </h2>
+          </div>
+          <span class="text-[10px] font-mono-tech text-slate-400">High-Speed Cam ≥1,000 fps</span>
+        </div>
+        <div id="frontCanvasWrap" class="relative w-full h-[260px] sm:h-[285px] bg-[#0b1120] rounded-lg border border-slate-700/90 overflow-hidden">
+          <canvas id="frontViewCanvas" class="block w-full h-full"></canvas>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ==================== 4. RIGHT PANEL: SINGLE-TIMESTAMP TELEMETRY & GRAPHS ==================== -->
+    <section class="lg:col-span-4 flex flex-col gap-3.5">
+
+      <!-- 4 Live KPI Cards -->
+      <div class="grid grid-cols-2 gap-2.5">
+        <!-- KPI 1: Max Wire Deflection -->
+        <div class="bg-[#1e293b] border border-slate-700/80 rounded-xl p-3 shadow-md">
+          <div class="text-[11px] font-medium text-slate-400">최대 와이어 변형량 δ_max(t)</div>
+          <div class="mt-1 flex items-baseline justify-between">
+            <span id="kpiDeflection" class="text-xl font-mono-tech font-bold text-amber-400">0.00 mm</span>
+            <span class="text-[10px] font-mono-tech text-slate-500">Span 48mm</span>
+          </div>
+        </div>
+
+        <!-- KPI 2: Cavity Pressure vs Threshold -->
+        <div class="bg-[#1e293b] border border-slate-700/80 rounded-xl p-3 shadow-md">
+          <div class="text-[11px] font-medium text-slate-400">캐비티 압력 P(t) / 임계 P_flash</div>
+          <div class="mt-1 flex items-baseline justify-between">
+            <span id="kpiPressure" class="text-xl font-mono-tech font-bold text-sky-400">0.00 <span class="text-xs font-normal text-slate-400">MPa</span></span>
+            <span id="kpiPFlash" class="text-[11px] font-mono-tech font-semibold text-rose-400">Limit 2.85</span>
+          </div>
+        </div>
+
+        <!-- KPI 3: Cumulative Mold Flash Volume -->
+        <div class="bg-[#1e293b] border border-slate-700/80 rounded-xl p-3 shadow-md">
+          <div class="text-[11px] font-medium text-slate-400">누적 Mold Flash 누출량 V_flash(t)</div>
+          <div class="mt-1 flex items-baseline justify-between">
+            <span id="kpiFlashVol" class="text-xl font-mono-tech font-bold text-rose-400">0.000 mL</span>
+            <span id="kpiFlashStatus" class="text-[10px] font-mono-tech px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">SEALED</span>
+          </div>
+        </div>
+
+        <!-- KPI 4: Fill Percentage & Elapsed Time -->
+        <div class="bg-[#1e293b] border border-slate-700/80 rounded-xl p-3 shadow-md">
+          <div class="text-[11px] font-medium text-slate-400">유동 충전률 (%) &amp; 경과 시간</div>
+          <div class="mt-1 flex items-baseline justify-between">
+            <span id="kpiFill" class="text-xl font-mono-tech font-bold text-emerald-400">0.0%</span>
+            <span id="kpiTime" class="text-xs font-mono-tech text-slate-300">0.00 s</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3 Synchronized Real-Time Line Charts -->
+      <div class="bg-[#1e293b] border border-slate-700/80 rounded-xl p-3 shadow-md flex-1 flex flex-col justify-between gap-2.5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300">단일 시간축 동기화 계측 (Single Timestamp)</h2>
+          <span class="text-[10px] font-mono-tech text-sky-400">1,000 Hz Sync</span>
+        </div>
+
+        <!-- Chart 1: Pressure -->
+        <div class="flex flex-col">
+          <div class="flex justify-between text-[11px] mb-1">
+            <span class="font-semibold text-sky-300">1. Cavity Pressure P(t) [MPa]</span>
+            <span class="text-[10px] font-mono-tech text-rose-400">--- P_flash Threshold</span>
+          </div>
+          <div id="chart1Wrap" class="w-full h-[132px] bg-[#0b1120] rounded-lg border border-slate-700/80 overflow-hidden">
+            <canvas id="chartPressure" class="block w-full h-full"></canvas>
+          </div>
+        </div>
+
+        <!-- Chart 2: Wire Deflection -->
+        <div class="flex flex-col">
+          <div class="flex justify-between text-[11px] mb-1">
+            <span class="font-semibold text-amber-300">2. Max Wire Deflection δ_max(t) [mm]</span>
+            <span class="text-[10px] font-mono-tech text-slate-400">Vision Δx Tracking</span>
+          </div>
+          <div id="chart2Wrap" class="w-full h-[132px] bg-[#0b1120] rounded-lg border border-slate-700/80 overflow-hidden">
+            <canvas id="chartDeflection" class="block w-full h-full"></canvas>
+          </div>
+        </div>
+
+        <!-- Chart 3: Flash Volume -->
+        <div class="flex flex-col">
+          <div class="flex justify-between text-[11px] mb-1">
+            <span class="font-semibold text-rose-300">3. Cumulative Mold Flash Volume [mL]</span>
+            <span class="text-[10px] font-mono-tech text-slate-400">Leakage Collector</span>
+          </div>
+          <div id="chart3Wrap" class="w-full h-[132px] bg-[#0b1120] rounded-lg border border-slate-700/80 overflow-hidden">
+            <canvas id="chartFlash" class="block w-full h-full"></canvas>
+          </div>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- ==================== SIMULATION ENGINE & CANVAS RENDERING ==================== -->
+  <script>
+    // -------------------------------------------------------------------------
+    // 1. Central Simulation State
+    // -------------------------------------------------------------------------
+    const state = {
+      status: 'READY', // 'READY' | 'CLAMPING' | 'INJECTING' | 'PAUSED' | 'COMPLETED' | 'INTERLOCK TRIPPED'
+      tiltDeg: 0.00,          // -0.50 to +0.50 deg
+      targetTiltDeg: 0.00,
+      calibrating: false,
+      clampLoadKN: 18.0,      // 0.0 to 30.0 kN
+      speedMms: 4.0,          // 0.1 to 10.0 mm/s
+      spacerGapMm: 2.0,       // 1.0, 2.0, 3.0 mm
+      viscosityPas: 2.5,      // 1.0, 2.5, 4.5 Pa·s
+      interlockLimitMpa: 3.5, // 1.5 to 5.0 MPa
+      autoStop: true,
+
+      // Dynamic runtime values
+      timeSec: 0.0,
+      fillProgress: 0.0,      // 0.0 to 1.0 (120 mm cavity length)
+      plungerStrokeMm: 0.0,   // 0 to 65 mm
+      pressureMpa: 0.0,
+      pFlashThresholdMpa: 2.85,
+      maxDeflectionMm: 0.0,
+      flashVolumeMl: 0.0,
+      wireDeflections: [0, 0, 0, 0, 0], // Individual peak deflections for 5 wires
+
+      // Time-series history for synchronized charts & CSV export
+      history: []
+    };
+
+    // Cavity geometry constants (from Drawing 1/4, 2/4, 3/4, 4/4)
+    const CAVITY_W = 120.0; // mm
+    const CAVITY_H = 80.0;  // mm
+    const WIRE_X_POS = [28, 44, 60, 76, 92]; // 5 wires, pitch 16/15 mm inside 120 mm cavity
+    const WIRE_SPAN = 48.0; // mm (y = 16 to 64 mm)
+
+    let lastFrameTime = null;
+    let sampleAccumulator = 0;
+
+    // -------------------------------------------------------------------------
+    // 2. Physics & Sensor Calculations
+    // -------------------------------------------------------------------------
+    function computePFlashThreshold() {
+      // Higher clamp load increases sealing pressure; larger |tilt| reduces sealing integrity
+      const baseSeal = 0.65 + (state.clampLoadKN / 30.0) * 3.25;
+      const tiltPenalty = Math.abs(state.tiltDeg) * 2.15;
+      return Math.max(0.45, +(baseSeal - tiltPenalty).toFixed(2));
+    }
+
+    function updateThreePointSensors() {
+      const totalN = state.clampLoadKN;
+      const tilt = state.tiltDeg;
+
+      // 3-Point Load Cell distribution (LC1: Top, LC2: Bottom-Left, LC3: Bottom-Right)
+      const baseEach = totalN / 3.0;
+      const topDelta = tilt * 4.2;
+      const lrDelta = tilt * 1.4;
+      const lc1 = Math.max(0, baseEach - topDelta);
+      const lc2 = Math.max(0, baseEach + topDelta * 0.5 - lrDelta * 0.3);
+      const lc3 = Math.max(0, baseEach + topDelta * 0.5 + lrDelta * 0.3);
+
+      document.getElementById('lc1Val').textContent = `${lc1.toFixed(2)} kN`;
+      document.getElementById('lc2Val').textContent = `${lc2.toFixed(2)} kN`;
+      document.getElementById('lc3Val').textContent = `${lc3.toFixed(2)} kN`;
+
+      // 3-Point Gap Sensors (g1: Top-Left, g2: Top-Right, g3: Bottom-Center)
+      // Span between top and bottom gap sensors ~140 mm -> delta_h = 140 * tan(theta)
+      const halfSpanMm = 70.0;
+      const rad = (tilt * Math.PI) / 180.0;
+      const dh = halfSpanMm * Math.tan(rad);
+      const clampCompression = (totalN / 30.0) * 0.015;
+
+      const g1 = Math.max(0.1, state.spacerGapMm + dh - clampCompression);
+      const g2 = Math.max(0.1, state.spacerGapMm + dh * 1.04 - clampCompression);
+      const g3 = Math.max(0.1, state.spacerGapMm - dh - clampCompression);
+
+      document.getElementById('g1Val').textContent = `${g1.toFixed(3)} mm`;
+      document.getElementById('g2Val').textContent = `${g2.toFixed(3)} mm`;
+      document.getElementById('g3Val').textContent = `${g3.toFixed(3)} mm`;
+    }
+
+    function stepPhysics(dt) {
+      // Smoothly animate auto parallelism calibration if active
+      if (state.calibrating) {
+        const diff = state.targetTiltDeg - state.tiltDeg;
+        if (Math.abs(diff) < 0.005) {
+          state.tiltDeg = 0.00;
+          state.calibrating = false;
+          if (state.status === 'CLAMPING') setStatus('READY');
+          showToast('평행도 자동 보정 완료: θ = 0.00°');
+        } else {
+          state.tiltDeg = +(state.tiltDeg + diff * Math.min(1, dt * 8)).toFixed(3);
+        }
+        document.getElementById('tiltSlider').value = state.tiltDeg.toFixed(2);
+        document.getElementById('tiltVal').textContent = `${state.tiltDeg >= 0 ? '+' : ''}${state.tiltDeg.toFixed(2)}°`;
+        updateThreePointSensors();
+      }
+
+      state.pFlashThresholdMpa = computePFlashThreshold();
+      document.getElementById('kpiPFlash').textContent = `Limit ${state.pFlashThresholdMpa.toFixed(2)}`;
+
+      if (state.status !== 'INJECTING') return;
+
+      state.timeSec += dt;
+
+      // Flow front velocity proportional to plunger speed (scaled for responsive HMI visualization)
+      // At 4.0 mm/s, cavity fills in ~7.5 seconds
+      const effectiveSpeed = state.speedMms * 3.8;
+      const fillRate = effectiveSpeed / CAVITY_W;
+      state.fillProgress = Math.min(1.0, state.fillProgress + fillRate * dt);
+      state.plungerStrokeMm = state.fillProgress * 62.0;
+
+      // Hydrodynamic cavity pressure model: P ~ (viscosity * speed * L) / (gap^1.6)
+      const gapFactor = Math.pow(2.0 / state.spacerGapMm, 1.45);
+      const viscFactor = state.viscosityPas / 2.5;
+      const speedFactor = state.speedMms / 4.0;
+      const packingBoost = state.fillProgress > 0.85 ? (state.fillProgress - 0.85) * 6.5 : 0.0;
+
+      const rawPressure =
+        (0.45 + 1.55 * state.fillProgress + packingBoost) *
+        viscFactor *
+        Math.pow(speedFactor, 0.78) *
+        gapFactor;
+
+      // Add subtle realistic sensor micro-ripple
+      const ripple = 0.015 * Math.sin(state.timeSec * 18.0);
+      state.pressureMpa = Math.max(0, rawPressure + ripple);
+
+      // Check Safety Interlock Limit
+      state.autoStop = document.getElementById('autoStopCheck').checked;
+      if (state.autoStop && state.pressureMpa >= state.interlockLimitMpa) {
+        state.pressureMpa = state.interlockLimitMpa;
+        setStatus('INTERLOCK TRIPPED');
+        showToast(`⚠️ 안전 인터락 작동: 한계 압력(${state.interlockLimitMpa.toFixed(2)} MPa) 초과로 액추에이터 자동 정지!`);
+      }
+
+      // Mold Flash calculation when Cavity Pressure exceeds sealing threshold
+      if (state.pressureMpa > state.pFlashThresholdMpa) {
+        const overP = state.pressureMpa - state.pFlashThresholdMpa;
+        const leakRate = overP * (0.045 + Math.abs(state.tiltDeg) * 0.14) / Math.sqrt(viscFactor);
+        state.flashVolumeMl += leakRate * dt;
+      }
+
+      // Wire Sweeping deflection model: drag force ~ viscosity * local velocity
+      const flowFrontX = state.fillProgress * CAVITY_W;
+      const skewX = state.tiltDeg * 34.0; // Asymmetric flow front shift when tilted
+      let globalMaxDefl = 0;
+
+      for (let i = 0; i < WIRE_X_POS.length; i++) {
+        const wx = WIRE_X_POS[i];
+        const immersion = Math.max(0, Math.min(1, (flowFrontX + Math.abs(skewX) * 0.4 - wx + 6) / 18.0));
+        // Drag deflection scales with speed, viscosity, inverse gap, and tilt-induced local velocity surge
+        const tiltVelocityBoost = 1.0 + Math.abs(state.tiltDeg) * 0.65;
+        const dragDefl =
+          0.95 *
+          Math.pow(speedFactor, 0.85) *
+          Math.pow(viscFactor, 0.72) *
+          (2.0 / state.spacerGapMm) *
+          tiltVelocityBoost *
+          (1.0 - i * 0.045);
+
+        const currentWireDefl = dragDefl * Math.pow(immersion, 1.15);
+        state.wireDeflections[i] = currentWireDefl;
+        if (currentWireDefl > globalMaxDefl) globalMaxDefl = currentWireDefl;
+      }
+      state.maxDeflectionMm = globalMaxDefl;
+
+      // Record synchronized telemetry sample at ~20 Hz
+      sampleAccumulator += dt;
+      if (sampleAccumulator >= 0.05) {
+        sampleAccumulator = 0;
+        recordTelemetrySample();
+      }
+
+      // Complete cycle when cavity reaches 100%
+      if (state.fillProgress >= 1.0 && state.status === 'INJECTING') {
+        recordTelemetrySample();
+        setStatus('COMPLETED');
+        showToast('✅ 캐비티 100% 충전 완료. CSV 데이터를 내보낼 수 있습니다.');
+      }
+    }
+
+    function recordTelemetrySample() {
+      state.history.push({
+        t: +state.timeSec.toFixed(2),
+        tilt: +state.tiltDeg.toFixed(2),
+        clamp: +state.clampLoadKN.toFixed(1),
+        speed: +state.speedMms.toFixed(1),
+        pressure: +state.pressureMpa.toFixed(3),
+        pFlash: +state.pFlashThresholdMpa.toFixed(2),
+        deflection: +state.maxDeflectionMm.toFixed(3),
+        flashVol: +state.flashVolumeMl.toFixed(4)
+      });
+      if (state.history.length > 600) {
+        state.history.shift();
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. UI Control Handlers & Presets
+    // -------------------------------------------------------------------------
+    function setStatus(newStatus) {
+      state.status = newStatus;
+      const badge = document.getElementById('statusBadge');
+      badge.textContent = newStatus;
+
+      badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-mono-tech font-bold tracking-wider border ';
+      if (newStatus === 'READY' || newStatus === 'COMPLETED') {
+        badge.className += 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40';
+      } else if (newStatus === 'INJECTING') {
+        badge.className += 'bg-sky-500/20 text-sky-300 border-sky-400/50 animate-pulse';
+      } else if (newStatus === 'CLAMPING' || newStatus === 'PAUSED') {
+        badge.className += 'bg-amber-500/20 text-amber-300 border-amber-400/50';
+      } else {
+        badge.className += 'bg-rose-500/25 text-rose-300 border-rose-500/60 animate-pulse';
+      }
+    }
+
+    function onTiltChange(val) {
+      state.calibrating = false;
+      state.tiltDeg = parseFloat(val);
+      document.getElementById('tiltVal').textContent = `${state.tiltDeg >= 0 ? '+' : ''}${state.tiltDeg.toFixed(2)}°`;
+      updateThreePointSensors();
+    }
+
+    function onClampChange(val) {
+      state.clampLoadKN = parseFloat(val);
+      document.getElementById('clampVal').textContent = `${state.clampLoadKN.toFixed(1)} kN`;
+      updateThreePointSensors();
+    }
+
+    function calibrateParallelism() {
+      state.targetTiltDeg = 0.00;
+      state.calibrating = true;
+      if (state.status === 'READY') setStatus('CLAMPING');
+    }
+
+    function onSpeedChange(val) {
+      state.speedMms = parseFloat(val);
+      document.getElementById('speedVal').textContent = `${state.speedMms.toFixed(1)} mm/s`;
+    }
+
+    function setSpacerGap(gap) {
+      state.spacerGapMm = gap;
+      [1, 2, 3].forEach((g) => {
+        const btn = document.getElementById(`gap-btn-${g}`);
+        if (g === gap) {
+          btn.className = 'gap-btn py-1.5 rounded-lg text-xs font-mono-tech font-semibold bg-sky-500/20 border border-sky-400/60 text-sky-300 transition';
+        } else {
+          btn.className = 'gap-btn py-1.5 rounded-lg text-xs font-mono-tech font-semibold bg-slate-800 border border-slate-700 text-slate-300 hover:border-sky-400/50 transition';
+        }
+      });
+      updateThreePointSensors();
+    }
+
+    function onViscosityChange(val) {
+      state.viscosityPas = parseFloat(val);
+    }
+
+    function onInterlockLimitChange(val) {
+      state.interlockLimitMpa = parseFloat(val);
+      document.getElementById('interlockVal').textContent = `${state.interlockLimitMpa.toFixed(2)} MPa`;
+    }
+
+    function startSimulation() {
+      if (state.status === 'INTERLOCK TRIPPED' || state.status === 'COMPLETED') {
+        resetSimulation();
+      }
+      if (state.history.length === 0) {
+        recordTelemetrySample();
+      }
+      setStatus('INJECTING');
+    }
+
+    function pauseSimulation() {
+      if (state.status === 'INJECTING') {
+        setStatus('PAUSED');
+      }
+    }
+
+    function resetSimulation() {
+      state.timeSec = 0.0;
+      state.fillProgress = 0.0;
+      state.plungerStrokeMm = 0.0;
+      state.pressureMpa = 0.0;
+      state.maxDeflectionMm = 0.0;
+      state.flashVolumeMl = 0.0;
+      state.wireDeflections = [0, 0, 0, 0, 0];
+      state.history = [];
+      sampleAccumulator = 0;
+      setStatus('READY');
+      updateThreePointSensors();
+    }
+
+    function applyPreset(key) {
+      resetSimulation();
+      // Highlight active preset button
+      document.querySelectorAll('.preset-btn').forEach((b) => {
+        b.className = 'preset-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700 hover:border-sky-400/50 hover:text-white transition';
+      });
+      const activeBtn = document.getElementById(`preset-${key}`);
+      if (activeBtn) {
+        activeBtn.className = 'preset-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-sky-500/20 text-sky-300 border border-sky-400/50 hover:bg-sky-500/30 transition';
+      }
+
+      if (key === 'base') {
+        setControls(0.00, 18.0, 4.0, 2.0, '2.5');
+        showToast('기준 조건 적용 (θ=0.00°, 18 kN, 4.0 mm/s)');
+      } else if (key === 'expA') {
+        setControls(0.00, 22.0, 8.5, 2.0, '2.5');
+        showToast('실험 A 적용: 고속 주입 (8.5 mm/s) → 와이어 스위핑 가속 관찰');
+      } else if (key === 'expB') {
+        setControls(0.35, 16.0, 5.5, 2.0, '2.5');
+        showToast('실험 B 적용: 금형 기울기 (+0.35°) → 편측 유동 및 Mold Flash 재현');
+      } else if (key === 'expC') {
+        setControls(0.05, 6.0, 5.0, 2.0, '2.5');
+        showToast('실험 C 적용: 저하중 클램프 (6.0 kN) → 조기 수지 누출 압력 검증');
+      } else if (key === 'expD') {
+        setControls(0.00, 20.0, 4.5, 2.0, '4.5');
+        showToast('실험 D 적용: 고점도 유체 (4.5 Pa·s) → 항력 및 압력 상승 분석');
+      }
+      startSimulation();
+    }
+
+    function setControls(tilt, clamp, speed, gap, visc) {
+      document.getElementById('tiltSlider').value = tilt;
+      onTiltChange(tilt);
+      document.getElementById('clampSlider').value = clamp;
+      onClampChange(clamp);
+      document.getElementById('speedSlider').value = speed;
+      onSpeedChange(speed);
+      setSpacerGap(gap);
+      document.getElementById('viscositySelect').value = visc;
+      onViscosityChange(visc);
+    }
+
+    function exportCSV() {
+      if (state.history.length === 0) {
+        recordTelemetrySample();
+      }
+      const header = 'Time_s,Tilt_deg,Clamp_kN,Speed_mms,Pressure_MPa,Max_Deflection_mm,Flash_Volume_mL\n';
+      const rows = state.history
+        .map((r) => `${r.t},${r.tilt},${r.clamp},${r.speed},${r.pressure},${r.deflection},${r.flashVol}`)
+        .join('\n');
+      const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `transfer_molding_daq_${Date.now()}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      showToast(`📥 CSV 저장 완료 (${state.history.length}개 동기화 샘플)`);
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toastBanner');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 3400);
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. High-DPI Responsive Canvas Setup
+    // -------------------------------------------------------------------------
+    function resizeCanvasToContainer(canvas, container) {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = container.getBoundingClientRect();
+      const targetW = Math.max(100, Math.floor(rect.width * dpr));
+      const targetH = Math.max(100, Math.floor(rect.height * dpr));
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { ctx, w: rect.width, h: rect.height };
+    }
+
+    // -------------------------------------------------------------------------
+    // 5. Top View Canvas Renderer (250×210 Platen, 140×100 Window, 120×80 Cavity)
+    // -------------------------------------------------------------------------
+    function renderTopView() {
+      const canvas = document.getElementById('topViewCanvas');
+      const wrap = document.getElementById('topCanvasWrap');
+      const { ctx, w, h } = resizeCanvasToContainer(canvas, wrap);
+
+      ctx.clearRect(0, 0, w, h);
+
+      // Subtle engineering grid background
+      ctx.strokeStyle = 'rgba(51, 65, 85, 0.35)';
+      ctx.lineWidth = 1;
+      for (let gx = 0; gx < w; gx += 24) {
+        ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke();
+      }
+      for (let gy = 0; gy < h; gy += 24) {
+        ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke();
+      }
+
+      // Scale 250×210 mm platen cleanly inside canvas
+      const margin = 28;
+      const scale = Math.min((w - margin * 2) / 250, (h - margin * 2) / 210);
+      const cx = w / 2;
+      const cy = h / 2;
+
+      const toX = (mmX) => cx + mmX * scale;
+      const toY = (mmY) => cy + mmY * scale;
+
+      // 1) Upper Platen (250 × 210 mm, Al6061-T6)
+      const pW = 250 * scale;
+      const pH = 210 * scale;
+      ctx.fillStyle = '#1e293b';
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.roundRect(cx - pW / 2, cy - pH / 2, pW, pH, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // Platen label
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '600 10px "JetBrains Mono", monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText('Al6061-T6 PLATEN (250×210 mm)', cx - pW / 2 + 8, cy - pH / 2 + 14);
+
+      // 2) Transparent Window Opening (140 × 100 mm)
+      const winW = 140 * scale;
+      const winH = 100 * scale;
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(cx - winW / 2, cy - winH / 2, winW, winH);
+      ctx.fillRect(cx - winW / 2, cy - winH / 2, winW, winH);
+
+      // 3) Mold Cavity (120 × 80 mm)
+      const cavW = 120 * scale;
+      const cavH = 80 * scale;
+      const cavLeft = cx - cavW / 2;
+      const cavTop = cy - cavH / 2;
+
+      ctx.fillStyle = '#080d1a';
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(cavLeft, cavTop, cavW, cavH);
+      ctx.fillRect(cavLeft, cavTop, cavW, cavH);
+
+      // Inlet gate arrow on left
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = '600 10px "Inter", sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText('RESIN IN →', cavLeft - 6, cy + 3);
+
+      // 4) Simulant Resin Flow Front (Asymmetric skew when tilt != 0)
+      if (state.fillProgress > 0.002) {
+        const baseFrontMm = state.fillProgress * CAVITY_W;
+        // Positive tilt opens top gap (+Y in world -> -Y on canvas top), skewing flow front forward at top
+        const skewMm = state.tiltDeg * 38.0;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(cavLeft, cavTop, cavW, cavH);
+        ctx.clip();
+
+        const steps = 40;
+        ctx.beginPath();
+        ctx.moveTo(cavLeft, cavTop);
+        for (let s = 0; s <= steps; s++) {
+          const normY = s / steps; // 0 (top) to 1 (bottom)
+          const yCoord = cavTop + normY * cavH;
+          const parabolic = -4.5 * Math.pow(normY - 0.5, 2);
+          const tiltShift = skewMm * (0.5 - normY);
+          const frontMm = Math.max(0, Math.min(CAVITY_W, baseFrontMm + tiltShift + parabolic));
+          ctx.lineTo(cavLeft + frontMm * scale, yCoord);
+        }
+        ctx.lineTo(cavLeft, cavTop + cavH);
+        ctx.closePath();
+
+        const grad = ctx.createLinearGradient(cavLeft, cy, cavLeft + cavW, cy);
+        grad.addColorStop(0, 'rgba(2, 132, 199, 0.65)');
+        grad.addColorStop(1, 'rgba(56, 189, 248, 0.42)');
+        ctx.fillStyle = grad;
+        ctx.fill();
+
+        // Bright Flow Front leading edge
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        for (let s = 0; s <= steps; s++) {
+          const normY = s / steps;
+          const yCoord = cavTop + normY * cavH;
+          const parabolic = -4.5 * Math.pow(normY - 0.5, 2);
+          const tiltShift = skewMm * (0.5 - normY);
+          const frontMm = Math.max(0, Math.min(CAVITY_W, baseFrontMm + tiltShift + parabolic));
+          if (s === 0) ctx.moveTo(cavLeft + frontMm * scale, yCoord);
+          else ctx.lineTo(cavLeft + frontMm * scale, yCoord);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 5) Mold Flash Leakage Visualization (when flashVolumeMl > 0)
+      if (state.flashVolumeMl > 0.001) {
+        const leakSpread = Math.min(cavW * 0.72, (18 + state.flashVolumeMl * 85) * scale);
+        const leakDepth = Math.min(18 * scale, (3 + state.flashVolumeMl * 18) * scale);
+        // Leak occurs on wider-gap side (top edge if tilt >= 0, bottom edge if tilt < 0)
+        const leakTopSide = state.tiltDeg >= 0;
+        const leakY = leakTopSide ? cavTop - leakDepth : cavTop + cavH;
+
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.82)';
+        ctx.beginPath();
+        ctx.roundRect(cavLeft + 18 * scale, leakY, leakSpread, leakDepth, 3);
+        ctx.fill();
+
+        // Flashing Warning Badge
+        const flashAlpha = 0.65 + 0.35 * Math.sin(performance.now() / 130);
+        ctx.fillStyle = `rgba(220, 38, 38, ${flashAlpha})`;
+        const badgeY = leakTopSide ? cavTop - leakDepth - 18 : cavTop + cavH + leakDepth + 4;
+        ctx.beginPath();
+        ctx.roundRect(cx - 56, badgeY, 112, 15, 4);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 9px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('⚠ MOLD FLASH LEAK', cx, badgeY + 10.5);
+      }
+
+      // 6) 5 Vertical Bonding Wires (Pitch 15 mm, Span 48 mm)
+      const wireHalfSpanPx = (WIRE_SPAN / 2) * scale;
+      for (let i = 0; i < WIRE_X_POS.length; i++) {
+        const wxPx = cavLeft + WIRE_X_POS[i] * scale;
+        const peakDeflPx = state.wireDeflections[i] * scale * 5.2; // Visual amplification for clear inspection
+
+        // Reference dashed baseline
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+        ctx.setLineDash([2, 2]);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(wxPx, cy - wireHalfSpanPx);
+        ctx.lineTo(wxPx, cy + wireHalfSpanPx);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Bent wire curve (sine profile with asymmetric tilt weighting)
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        const wSteps = 24;
+        for (let k = 0; k <= wSteps; k++) {
+          const u = k / wSteps; // 0 to 1
+          const wy = cy - wireHalfSpanPx + u * (wireHalfSpanPx * 2);
+          const tiltBias = 1.0 + state.tiltDeg * 0.7 * (0.5 - u);
+          const dx = peakDeflPx * Math.sin(Math.PI * u) * tiltBias;
+          if (k === 0) ctx.moveTo(wxPx + dx, wy);
+          else ctx.lineTo(wxPx + dx, wy);
+        }
+        ctx.stroke();
+
+        // Anchor bond pads
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.arc(wxPx, cy - wireHalfSpanPx, 2.3, 0, Math.PI * 2);
+        ctx.arc(wxPx, cy + wireHalfSpanPx, 2.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 7) 3 Red Load Cells (LC1, LC2, LC3 in triangle layout on outer platen)
+      const lcPoints = [
+        { x: toX(0), y: toY(-86), label: 'LC1' },
+        { x: toX(-102), y: toY(84), label: 'LC2' },
+        { x: toX(102), y: toY(84), label: 'LC3' }
+      ];
+      lcPoints.forEach((pt) => {
+        ctx.fillStyle = '#dc2626';
+        ctx.strokeStyle = '#fecaca';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 8px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(pt.label, pt.x, pt.y + 2.8);
+      });
+
+      // 8) 3 Green Gap Sensors (g1, g2, g3 around window perimeter)
+      const gapPoints = [
+        { x: toX(-84), y: toY(-56), label: 'g1' },
+        { x: toX(84), y: toY(-56), label: 'g2' },
+        { x: toX(0), y: toY(62), label: 'g3' }
+      ];
+      gapPoints.forEach((pt) => {
+        ctx.fillStyle = '#10b981';
+        ctx.strokeStyle = '#a7f3d0';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 7.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#064e3b';
+        ctx.font = 'bold 7.5px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(pt.label, pt.x, pt.y + 2.6);
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // 6. Front Cross-Section Canvas Renderer (500 mm Base, H=340 Camera Post)
+    // -------------------------------------------------------------------------
+    function renderFrontView() {
+      const canvas = document.getElementById('frontViewCanvas');
+      const wrap = document.getElementById('frontCanvasWrap');
+      const { ctx, w, h } = resizeCanvasToContainer(canvas, wrap);
+
+      ctx.clearRect(0, 0, w, h);
+
+      // Coordinate system: 520 mm width × 405 mm height
+      const padX = 24;
+      const padY = 16;
+      const scale = Math.min((w - padX * 2) / 520, (h - padY * 2) / 405);
+      const originX = (w - 500 * scale) / 2;
+      const groundY = h - 22;
+
+      const fx = (mmX) => originX + mmX * scale;
+      const fz = (mmZ) => groundY - mmZ * scale;
+
+      // 1) Base Plate (500 mm)
+      ctx.fillStyle = '#334155';
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1.3;
+      ctx.fillRect(fx(0), fz(18), 500 * scale, 18 * scale);
+      ctx.strokeRect(fx(0), fz(18), 500 * scale, 18 * scale);
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '600 9px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('BASE PLATE (500 mm FOOTPRINT)', fx(250), groundY + 13);
+
+      // 2) Safety Cover Outline (H = 380 mm)
+      ctx.strokeStyle = 'rgba(100, 116, 139, 0.55)';
+      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = 1.3;
+      ctx.strokeRect(fx(4), fz(380), 492 * scale, 362 * scale);
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#64748b';
+      ctx.textAlign = 'left';
+      ctx.fillText('Safety Cover (H=380 mm)', fx(10), fz(366));
+
+      // 3) Rear Camera Post (H = 340 mm) & High-Speed Camera (≥1,000 fps)
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(fx(482), fz(340), 10 * scale, 322 * scale); // Vertical post
+      ctx.fillRect(fx(345), fz(340), 147 * scale, 10 * scale); // Cantilever arm
+
+      // Camera body & lens centered over cavity (X = 360 mm)
+      ctx.fillStyle = '#1e293b';
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 1.4;
+      ctx.fillRect(fx(346), fz(330), 28 * scale, 42 * scale);
+      ctx.strokeRect(fx(346), fz(330), 28 * scale, 42 * scale);
+
+      ctx.fillStyle = '#0284c7';
+      ctx.fillRect(fx(352), fz(288), 16 * scale, 14 * scale);
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = '600 9px "JetBrains Mono", monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText('High-Speed Cam (≥1,000 fps)', fx(378), fz(312));
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillText('Post H=340 mm', fx(378), fz(298));
+
+      // Camera Field-of-View rays
+      ctx.strokeStyle = state.status === 'INJECTING' ? 'rgba(56, 189, 248, 0.35)' : 'rgba(56, 189, 248, 0.14)';
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(fx(360), fz(274));
+      ctx.lineTo(fx(300), fz(87));
+      ctx.moveTo(fx(360), fz(274));
+      ctx.lineTo(fx(420), fz(87));
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 4) Left Electric Actuator, Plunger Rod & Pressure Sensor Block
+      ctx.fillStyle = '#1e293b';
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1.4;
+      ctx.fillRect(fx(18), fz(96), 92 * scale, 78 * scale);
+      ctx.strokeRect(fx(18), fz(96), 92 * scale, 78 * scale);
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 9.5px "Inter", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('전동 액추에이터', fx(64), fz(54));
+
+      // Pressure Sensor Block
+      ctx.fillStyle = '#172554';
+      ctx.strokeStyle = '#60a5fa';
+      ctx.fillRect(fx(192), fz(76), 42 * scale, 42 * scale);
+      ctx.strokeRect(fx(192), fz(76), 42 * scale, 42 * scale);
+      ctx.fillStyle = '#93c5fd';
+      ctx.font = '600 8px "JetBrains Mono", monospace';
+      ctx.fillText('P-SENSOR', fx(213), fz(52));
+
+      // Advancing Plunger Rod
+      const rodEndMm = 132 + state.plungerStrokeMm;
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(fx(110), fz(59), (rodEndMm - 110) * scale, 8 * scale);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(fx(rodEndMm), fz(65), 6 * scale, 20 * scale);
+
+      // 5) Lower Mold Block (220 mm, X = 250 to 470 mm)
+      ctx.fillStyle = '#475569';
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.fillRect(fx(250), fz(53), 220 * scale, 35 * scale);
+      ctx.strokeRect(fx(250), fz(53), 220 * scale, 35 * scale);
+      ctx.fillStyle = '#f1f5f9';
+      ctx.font = '600 9px "Inter", sans-serif';
+      ctx.fillText('하부 금형 블록 (220 mm)', fx(360), fz(32));
+
+      // Feed nozzle
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(fx(234), fz(60), 16 * scale, 10 * scale);
+
+      // Cavity Resin Fill & 5 Wire Side Cross-Sections (X = 300 to 420 mm)
+      const cavLeftMm = 300;
+      const fillMm = state.fillProgress * 120;
+      const gapVisualH = (6 + state.spacerGapMm * 3.5) * scale;
+      const cavBottomY = fz(53);
+
+      if (fillMm > 0) {
+        ctx.fillStyle = 'rgba(2, 132, 199, 0.72)';
+        ctx.fillRect(fx(cavLeftMm), cavBottomY - gapVisualH, fillMm * scale, gapVisualH);
+      }
+
+      // 5 Wires side view bending
+      for (let i = 0; i < 5; i++) {
+        const wxMm = 318 + i * 21;
+        const bendPx = (state.wireDeflections[i] || 0) * scale * 5.0;
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(fx(wxMm), cavBottomY);
+        ctx.quadraticCurveTo(fx(wxMm) + bendPx * 0.7, cavBottomY - gapVisualH * 0.5, fx(wxMm) + bendPx, cavBottomY - gapVisualH + 1);
+        ctx.stroke();
+      }
+
+      // 6) Tilting Upper Platen (250×20 mm), Transparent Window (200×15 mm), Red Load Cells
+      // Visual angle exaggerated 22x so 0.01° changes are clearly legible on screen
+      const visualDeg = state.tiltDeg * 22.0;
+      const pivotX = fx(360);
+      const pivotY = cavBottomY - gapVisualH;
+
+      ctx.save();
+      ctx.translate(pivotX, pivotY);
+      ctx.rotate((-visualDeg * Math.PI) / 180);
+
+      // Spacer frame edges
+      ctx.fillStyle = 'rgba(217, 119, 6, 0.45)';
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 1;
+      ctx.fillRect(-110 * scale, 0, 50 * scale, gapVisualH);
+      ctx.fillRect(60 * scale, 0, 50 * scale, gapVisualH);
+
+      // Upper Platen (250 × 20 mm)
+      const platH = 20 * scale;
+      ctx.fillStyle = '#64748b';
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 1.3;
+      ctx.fillRect(-125 * scale, -platH, 250 * scale, platH);
+      ctx.strokeRect(-125 * scale, -platH, 250 * scale, platH);
+
+      // Transparent Window (200 × 15 mm)
+      const winH = 15 * scale;
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
+      ctx.strokeStyle = '#7dd3fc';
+      ctx.fillRect(-100 * scale, -platH - winH, 200 * scale, winH);
+      ctx.strokeRect(-100 * scale, -platH - winH, 200 * scale, winH);
+
+      // Left & Right Red Load Cell Clamps
+      ctx.fillStyle = '#dc2626';
+      ctx.strokeStyle = '#fecaca';
+      ctx.fillRect(-120 * scale, -platH - 22 * scale, 20 * scale, 22 * scale);
+      ctx.strokeRect(-120 * scale, -platH - 22 * scale, 20 * scale, 22 * scale);
+      ctx.fillRect(100 * scale, -platH - 22 * scale, 20 * scale, 22 * scale);
+      ctx.strokeRect(100 * scale, -platH - 22 * scale, 20 * scale, 22 * scale);
+
+      // Platen label
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '600 9px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(`Upper Platen + Window | Tilt θ = ${state.tiltDeg >= 0 ? '+' : ''}${state.tiltDeg.toFixed(2)}°`, 0, -platH - 27 * scale);
+
+      ctx.restore();
+
+      // Mold Flash Side Leak Indicator
+      if (state.flashVolumeMl > 0.001) {
+        const leakSideX = state.tiltDeg >= 0 ? fx(242) : fx(466);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(leakSideX, cavBottomY - gapVisualH - 2, 12 * scale, 5 * scale);
+      }
+
+      // 7) Safety Interlock Overlay Banner when tripped
+      if (state.status === 'INTERLOCK TRIPPED') {
+        const bannerW = Math.min(w - 32, 330);
+        const bannerH = 54;
+        const bx = (w - bannerW) / 2;
+        const by = (h - bannerH) / 2 - 15;
+
+        ctx.fillStyle = 'rgba(153, 27, 27, 0.94)';
+        ctx.strokeStyle = '#fca5a5';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, bannerW, bannerH, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 12px "Inter", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('⚠️ SAFETY INTERLOCK TRIPPED (과압 차단)', w / 2, by + 22);
+        ctx.fillStyle = '#fecaca';
+        ctx.font = '11px "JetBrains Mono", monospace';
+        ctx.fillText(`Pressure Reached ${state.interlockLimitMpa.toFixed(2)} MPa Limit — Actuator Halted`, w / 2, by + 40);
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 7. Synchronized Real-Time Line Chart Renderer
+    // -------------------------------------------------------------------------
+    function renderLineChart(canvasId, wrapId, dataKey, yMax, color, thresholdKey = null) {
+      const canvas = document.getElementById(canvasId);
+      const wrap = document.getElementById(wrapId);
+      const { ctx, w, h } = resizeCanvasToContainer(canvas, wrap);
+
+      ctx.clearRect(0, 0, w, h);
+
+      const padL = 38;
+      const padR = 12;
+      const padT = 10;
+      const padB = 20;
+      const plotW = w - padL - padR;
+      const plotH = h - padT - padB;
+
+      // Grid & Y-axis labels
+      ctx.strokeStyle = 'rgba(71, 85, 105, 0.35)';
+      ctx.lineWidth = 1;
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '10px "JetBrains Mono", monospace';
+      ctx.textAlign = 'right';
+
+      const yTicks = 3;
+      for (let i = 0; i <= yTicks; i++) {
+        const frac = i / yTicks;
+        const y = padT + plotH - frac * plotH;
+        const val = frac * yMax;
+        ctx.beginPath();
+        ctx.moveTo(padL, y);
+        ctx.lineTo(padL + plotW, y);
+        ctx.stroke();
+        ctx.fillText(val.toFixed(1), padL - 5, y + 3);
+      }
+
+      // Dynamic X-axis time window
+      const maxT = Math.max(8.0, state.timeSec);
+      ctx.textAlign = 'center';
+      ctx.fillText('0.0s', padL, h - 5);
+      ctx.fillText(`${(maxT / 2).toFixed(1)}s`, padL + plotW / 2, h - 5);
+      ctx.fillText(`${maxT.toFixed(1)}s`, padL + plotW, h - 5);
+
+      // Optional dashed threshold line (P_flash)
+      if (thresholdKey) {
+        const threshVal = state.pFlashThresholdMpa;
+        const ty = padT + plotH - Math.min(1, threshVal / yMax) * plotH;
+        ctx.strokeStyle = '#ef4444';
+        ctx.setLineDash([4, 3]);
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(padL, ty);
+        ctx.lineTo(padL + plotW, ty);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Plot data series
+      if (state.history.length > 0) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        state.history.forEach((pt, idx) => {
+          const x = padL + (pt.t / maxT) * plotW;
+          const y = padT + plotH - Math.min(1, pt[dataKey] / yMax) * plotH;
+          if (idx === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+
+        // Live endpoint dot
+        const last = state.history[state.history.length - 1];
+        const lx = padL + (last.t / maxT) * plotW;
+        const ly = padT + plotH - Math.min(1, last[dataKey] / yMax) * plotH;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(lx, ly, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 8. KPI DOM Updater & 60fps Main Animation Loop
+    // -------------------------------------------------------------------------
+    function updateKPIs() {
+      document.getElementById('kpiDeflection').textContent = `${state.maxDeflectionMm.toFixed(2)} mm`;
+      document.getElementById('kpiPressure').innerHTML = `${state.pressureMpa.toFixed(2)} <span class="text-xs font-normal text-slate-400">MPa</span>`;
+      document.getElementById('kpiFlashVol').textContent = `${state.flashVolumeMl.toFixed(3)} mL`;
+
+      const flashBadge = document.getElementById('kpiFlashStatus');
+      if (state.flashVolumeMl > 0.001) {
+        flashBadge.textContent = 'FLASH LEAK';
+        flashBadge.className = 'text-[10px] font-mono-tech px-1.5 py-0.5 rounded bg-rose-500/25 text-rose-300 border border-rose-500/40 font-bold';
+      } else {
+        flashBadge.textContent = 'SEALED';
+        flashBadge.className = 'text-[10px] font-mono-tech px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300';
+      }
+
+      const pct = (state.fillProgress * 100).toFixed(1);
+      document.getElementById('kpiFill').textContent = `${pct}%`;
+      document.getElementById('cycleProgressBadge').textContent = `${pct}% Filled`;
+      document.getElementById('kpiTime').textContent = `${state.timeSec.toFixed(2)} s`;
+    }
+
+    function mainLoop(timestamp) {
+      if (!lastFrameTime) lastFrameTime = timestamp;
+      const dt = Math.min(0.05, (timestamp - lastFrameTime) / 1000);
+      lastFrameTime = timestamp;
+
+      stepPhysics(dt);
+      updateKPIs();
+      renderTopView();
+      renderFrontView();
+
+      const dynamicFlashMax = Math.max(0.5, state.flashVolumeMl * 1.3);
+      renderLineChart('chartPressure', 'chart1Wrap', 'pressure', 5.0, '#38bdf8', 'pFlash');
+      renderLineChart('chartDeflection', 'chart2Wrap', 'deflection', 3.0, '#fbbf24');
+      renderLineChart('chartFlash', 'chart3Wrap', 'flashVol', dynamicFlashMax, '#f87171');
+
+      requestAnimationFrame(mainLoop);
+    }
+
+    window.onload = function () {
+      updateThreePointSensors();
+      requestAnimationFrame(mainLoop);
+    };
+  </script>
+</body>
+</html>
